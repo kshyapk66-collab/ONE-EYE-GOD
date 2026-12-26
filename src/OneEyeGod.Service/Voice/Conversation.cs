@@ -210,7 +210,7 @@ public sealed class Conversation : IVoice, IDisposable
     }
 
     /// <summary>Every spoken chunk passes the character's robot warp: clear and deep in normal mode, heavier in DEVIL EYE high mode. Settings can turn it off.</summary>
-    void Play(float[] s) => _out.Play(k.Settings.Get("voice.robot", "robot") == "off" ? s : _robot.Process(s, k.Assistant.Mangekyo ? .95f : .55f));
+    void Play(float[] s) => _out.Play(k.Settings.Get("voice.robot", "robot") == "off" ? s : _robot.Process(s, k.Assistant.Mangekyo ? 1f : .68f));
 
     /// <summary>Says text with the best voice available here, starting on the first sentence.</summary>
     async Task Answer(string text, string lang, Stopwatch? since)
