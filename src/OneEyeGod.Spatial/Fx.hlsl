@@ -152,18 +152,18 @@ float4 ps_iris(I i) : SV_Target
     // Silver metal: brushed, panelled, worn at the seams, lit from the upper left.
     float brush = noise(float2(p.x * 90, p.y * 6)) * .5 + noise(p * 26) * .5;
     float shade = saturate(.72 - p.y * .38 - q.x * .30 + brush * .16);
-    float3 metal = lerp(float3(.10, .13, .17), float3(.62, .68, .74), shade * shade);
+    float3 metal = lerp(float3(.045, .06, .085), float3(.34, .38, .44), shade * shade);   // deep silver, never blown white
     metal = lerp(metal, float3(.16, .07, .07), devil * .38);                                 // the metal itself darkens toward red in high mode
     float seam = min(abs(p.y + .46 - .30 * p.x * p.x), min(abs(q.x - .40 + .12 * p.y), abs(p.y - .34 + .18 * q.x)));
     metal *= 1 - .55 * smoothstep(.012, .002, seam);
     metal *= 1 - .35 * smoothstep(.010, .002, abs(p.x)) * smoothstep(-.75, -.55, p.y) * smoothstep(-.05, -.25, p.y);   // forehead centre seam
     float crack = pow(saturate(1 - abs(noise(p * 6.5) * .6 + noise(p * 15) * .4 - .52) * 6), 3);
-    metal += glow * crack * (.10 + .85 * devil) * (1 + .6 * a.w + talk);                     // energy cracks, faint blue at rest, burning red in high mode
+    metal += glow * crack * (.04 + .38 * devil) * (1 + .4 * a.w + talk * .6);                     // energy cracks, faint blue at rest, burning red in high mode
     float plate = min(abs(p.y + .58 - .22 * p.x * p.x), abs(q.x - .34 + .20 * p.y));
     metal += glow * smoothstep(.010, .002, plate) * (.10 + .35 * talk + .18 * c.z);          // plate seams light up while it talks and thinks
     float spec = pow(saturate(1 - length((p - float2(-.30, -.52)) / float2(.42, .20))), 3);
-    metal += float3(.9, .95, 1) * spec * .55;
-    metal += glow * exp(-max(d, 0) * 14) * (.35 + .8 * devil + .5 * a.w);                    // rim light in the mode colour
+    metal += float3(.75, .82, .92) * spec * .22;
+    metal += glow * exp(-max(d, 0) * 14) * (.16 + .38 * devil + .25 * a.w);                    // rim light in the mode colour
     float3 k = metal;
     // Ear discs: dark hub, glowing ring.
     float ear = length(q - float2(.63, -.04));
@@ -173,16 +173,16 @@ float4 ps_iris(I i) : SV_Target
     float brow = sdSeg(q, float2(.10, -.30), float2(.46, -.22), .055, .045);
     k = lerp(k, metal * .55, smoothstep(.01, -.01, brow));
     k += glow * exp(-max(brow, 0) * 26) * .35;
-    float socket = sdEll(q, float2(.27, -.13), float2(.175, .082));
+    float socket = sdEll(q, float2(.27, -.13), float2(.185, .105));
     k = lerp(k, float3(.008, .010, .016), smoothstep(.012, -.012, socket));
     // The eyes: slanted slits of light. They blink, look with the gaze, and pulse with the voice.
     float blink = smoothstep(.012, 0, abs(frac(scr.z / 4.7) - .5) - .487) ;
     float eyeH = lerp(1, .08, blink) * (1 - .38 * c.y) * (1 + .25 * talk);                   // narrowed focus listening, wide and bright talking
     float2 ep = float2(q.x - .27 - col.g * .018 - sin(scr.z * .55) * .022 * c.z, (p.y + .13 - col.b * .012 + .02 * c.z) / max(eyeH, .08));
-    float eyeD = sdSeg(ep, float2(-.115, .028), float2(.115, -.030), .030, .020);
+    float eyeD = sdSeg(ep, float2(-.12, .030), float2(.12, -.032), .048, .034);   // open almond eyes, clearly lit
     float pulse = .78 + .55 * a.w + .10 * sin(scr.z * 2.3) + .8 * b.y + 1.1 * talk + .35 * c.y + .25 * c.z * (.5 + .5 * sin(scr.z * 3.4));
-    k += glow * exp(-max(eyeD, 0) * 30) * pulse * 1.5;
-    k = lerp(k, lerp(glow, float3(1, 1, 1), .55) * (1.1 + a.w), smoothstep(.006, -.006, eyeD) * eyeH);
+    k += glow * exp(-max(eyeD, 0) * 22) * pulse * .85;
+    k = lerp(k, lerp(glow, float3(1, 1, 1), .22) * (.95 + a.w * .5), smoothstep(.006, -.006, eyeD) * eyeH);
     // Nose bridge and vents.
     float nose = sdSeg(p, float2(0, -.06), float2(0, .26), .045, .075);
     k = lerp(k, metal * 1.12, smoothstep(.01, -.01, nose) * .8);
@@ -195,7 +195,7 @@ float4 ps_iris(I i) : SV_Target
     k = lerp(k, float3(.006, .008, .014), smoothstep(.012, -.012, mouth));
     float bars = smoothstep(.30, .18, abs(frac(p.x / .058 + .5) - .5));
     float inMouth = smoothstep(.01, -.03, mouth);
-    k += glow * inMouth * (1 - bars) * (.22 + 2.4 * talk + .5 * a.w * c.y) * (0.75 + .25 * sin(scr.z * 9.0));   // grille flickers with every syllable
+    k += glow * inMouth * (1 - bars) * (.18 + 1.5 * talk + .4 * a.w * c.y) * (0.75 + .25 * sin(scr.z * 9.0));   // grille flickers with every syllable
     k = lerp(k, metal * .8, inMouth * bars * smoothstep(.12 + jaw, .02, abs(p.y - .515 - jaw * .5)));
     float lip = sdSeg(p, float2(-.24, .385), float2(.24, .385), .028, .028);
     k = lerp(k, metal * .65, smoothstep(.008, -.008, lip));
@@ -204,8 +204,8 @@ float4 ps_iris(I i) : SV_Target
     float chin = sdSeg(p, float2(-.16, .72 + jaw), float2(.16, .72 + jaw), .035, .035);
     k = lerp(k, metal * .7, smoothstep(.008, -.008, chin));
     k *= lit * (1 + .16 * a.w);
-    float al = saturate(body + halo * .5) * col.a * saturate(.25 + a.x * 2) * b.z;
-    return float4(k * body + glow * halo * .45 * lit, al);
+    float al = saturate(body + halo * .32) * col.a * saturate(.25 + a.x * 2) * b.z;
+    return float4(k * body + glow * halo * .22 * lit, al);
 }
 
 // The dark rim the cockpit's light sits on. a.x: which edge of the screen (0 top, 1 bottom, 2 left, 3 right)

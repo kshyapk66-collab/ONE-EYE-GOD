@@ -188,7 +188,7 @@ public sealed class Conversation : IVoice, IDisposable
     }
 
     /// <summary>Whether a name of mine, or a near spelling of one, is among the first words.</summary>
-    public static bool Called(string heard) => Regex.IsMatch(string.Join(' ', heard.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(4)), @"ONE EYE GOD|(?<!\w)(hey\s+|ok\s+|okay\s+)?god(?!\w)|गॉड|(?<!\w)j[aeu]\w*[rvw]\w*s(?!\w)|ज[ाे][\w\p{M}]*[वब][\w\p{M}]*स", RegexOptions.IgnoreCase);
+    public static bool Called(string heard) => Regex.IsMatch(string.Join(' ', heard.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(4)), @"ONE EYE GOD|(?<!\w)(hey\s+|ok\s+|okay\s+)?ultron(?!\w)|अल्ट्रॉन|(?<!\w)(hey\s+|ok\s+|okay\s+)?god(?!\w)|गॉड|(?<!\w)j[aeu]\w*[rvw]\w*s(?!\w)|ज[ाे][\w\p{M}]*[वब][\w\p{M}]*स", RegexOptions.IgnoreCase);
 
     // ------------------------------------------------------------ on this PC
 

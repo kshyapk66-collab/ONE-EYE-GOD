@@ -52,8 +52,9 @@ public sealed class Ears : IDisposable
         // Taken from what this model really hears across 15 voices, not from how the name is spelled.
         string[] say = ["▁IT A CH I", "▁IT ▁A R CH I", "▁IT ▁A R CH I E", "▁IT ▁A R CH Y", "▁IT ' S ▁A R CH I", "▁IT AL CH I", "▁IT ▁TA CH I", "▁IT ▁TA UGH T CH Y", "▁IT ▁TA UGH T ▁YOU", "▁IT AL TI", "▁IT ▁A R G Y", "▁IT ▁TA UN CH Y", "▁IT ▁A CH I", "▁AT TA CH I", "▁AT TA CH Y", "▁AT TA CH E", "▁HE Y ▁AT TA CH I", "▁HE Y ▁IT ▁A R CH I", "▁E T A CH I", "▁IT ▁DA R K I",
             "▁JA V AS", "▁JA R VI S", "▁JA R V IS", "▁JA R V I S", "▁JA V AS T", "▁JA D A VI CE", "▁JE DI VI S", "▁JE T ▁OF ▁HIS", "▁JU D A VI CE", "▁HE Y ▁JA V AS", "▁HE Y ▁JA R VI S", "▁PA Y ▁JA V AS", "▁PA Y ▁JA R VI S",
+            "▁UL TRON", "▁UL TR ON", "▁AL TRON", "▁AL TR ON", "▁UL T RON", "▁HE Y ▁UL TRON", "▁HE Y ▁UL TR ON", "▁HE Y ▁AL TRON",
             "▁ONE ▁EYE ▁GOD", "▁WON ▁EYE ▁GOD", "▁ONE ▁I ▁GOD", "▁WON ▁I ▁GOD", "▁HE Y ▁ONE ▁EYE ▁GOD", "▁HE Y ▁WON ▁EYE ▁GOD", "▁ONE ▁EYE ▁GA D", "▁WON ▁EYE ▁GA D"];
-        var lines = say.Where(s => s.Split(' ').All(known.Contains)).Select(s => s + (s.Contains("▁J") ? " @JARVIS" : s.Contains("GOD") || s.Contains("GA D") ? " @ONEEYEGOD" : " @ONE EYE GOD")).ToList();
+        var lines = say.Where(s => s.Split(' ').All(known.Contains)).Select(s => s + (s.Contains("TRON") || s.Contains("TR ON") || s.Contains("T RON") ? " @ULTRON" : s.Contains("▁J") ? " @JARVIS" : s.Contains("GOD") || s.Contains("GA D") ? " @ONEEYEGOD" : " @ONE EYE GOD")).ToList();
         // "God" alone is the owner's wake word now (25 Dec). It is also an everyday word, so it alone gets a
         // lower boost and a much higher threshold than the names above: clear, meant "God" wakes it,
         // "oh god" in passing talk should not. "Hey God" is a little easier, being two words.

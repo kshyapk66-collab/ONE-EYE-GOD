@@ -122,12 +122,12 @@ public sealed partial class App
         }
         if (_cursorTo is { } to) { var span = Math.Clamp(Vector2.Distance(_cursorFrom, to) / 2600f, .26f, .62f); _cursorT += dt; var q = Mo.Ease(_cursorT / span); _cursor = Vector2.Lerp(_cursorFrom, to, q) + new Vector2(0, -28 * MathF.Sin(q * MathF.PI)); m = true; if (_cursorT >= span) { _cursor = to; _cursorTo = null; } } // eased travel, timed by distance, smooth at any frame rate up to 120fps
         if (_cursor != null || _mark != null || _leaveAt > 0) { m = true; _wheelAge += dt; if (_leaveAt > 0 && _now > _leaveAt) { _leaveAt = 0; _mark = null; _cursor = _cursorTo = null; _wheel = 0; } }
-        if (_held) { if (_eye.State != State.Ambient || _eye.Changing) _heldAt = _now; var was = _eye.Parked; _eye.Parked = _now - _heldAt > 20; var rest = Resting; if (rest != _rested) { _rested = rest; Home(); m = true; } m |= was != _eye.Parked || !rest; } else _eye.Parked = _rested = false;
+        if (_held) { if (_eye.State != State.Ambient || _eye.Changing) _heldAt = _now; var was = _eye.Parked; _eye.Parked = _now - _heldAt > 60; var rest = Resting; if (rest != _rested) { _rested = rest; Home(); m = true; } m |= was != _eye.Parked || !rest; } else _eye.Parked = _rested = false;
         // Idle park: whatever mode it is in, a few quiet seconds after the work ends the eye shrinks to its
         // corner place and keeps turning there with its rings. Any real activity brings it back to the front.
         var busy = _eye.Booting || _eye.State != State.Ambient || _eye.Changing || _typing || _capTill > 0 || _panels.Any(q => q.Hover || q.Held || q.Leaving < 0 && q.Id != "dock" && !Fixed(q.Id));
         if (busy) { _idleAt = _now; if (_idlePark) { _idlePark = false; Home(); m = true; } }
-        else if (!_idlePark && _now - _idleAt > (_hud ? 15 : 6)) { _idlePark = true; if (_hud) Hud(false); Home(); m = true; }
+        else if (!_idlePark && _now - _idleAt > (_hud ? 90 : 45))   // stays big while owner is around; only a long quiet spell parks it { _idlePark = true; if (_hud) Hud(false); Home(); m = true; }
         if (_press >= 0) { m = true; if ((_press += dt) > .5f) _press = -1; }
         if (_ghosts.Count > 0) { m = true; _ghosts.RemoveAll(g => _now - g.Born > 6); }
         if (_mark != null) { _markAge += dt; m |= _markAge < .6f; }
@@ -153,7 +153,7 @@ public sealed partial class App
     }
     bool _held, _rested, _idlePark; double _heldAt, _leaveAt, _idleAt; float _wheelAge; int _wheel; string _markKind = "box";
     /// <summary>With the Sharingan left on and nothing going on, the eye goes back to its small place, still red.</summary>
-    bool Resting => _held && _eye.State == State.Ambient && !_eye.Changing && _now - _heldAt > 5;
+    bool Resting => _held && _eye.State == State.Ambient && !_eye.Changing && _now - _heldAt > 45;
     /// <summary>The owner's clip and the change are one thing: the rings unlock on the first word, the wheel turns through it and locks on "Sharingan".</summary>
     static double Cued(double t) { (double C, double E)[] k = [(0, 0), (.55, Cue.Unlock), (.75, Cue.DeepCage[0]), (.93, Cue.DeepCage[1]), (1.10, Cue.DeepCage[2]), (1.22, Cue.Spin), (2.12, Cue.Peak), (2.97, Cue.DeepEnd)]; for (int i = 1; i < k.Length; i++) if (t < k[i].C) return k[i - 1].E + (t - k[i - 1].C) / (k[i].C - k[i - 1].C) * (k[i].E - k[i - 1].E); return Cue.DeepEnd + t - 2.97; }
     void Sharingan(bool on, string? clip, float gain)
