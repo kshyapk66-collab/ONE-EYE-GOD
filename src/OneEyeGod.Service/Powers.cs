@@ -102,5 +102,41 @@ public static class Powers
         _ => ([], 50, ""),
     };
 
+    /// <summary>Room light modes, Ultron style: crimson alert, cyan coding, amber chill,
+    /// blackout, daylight. Returns the colour and brightness, or null for an unknown mode.</summary>
+    public static (string Rgb, int Percent)? LightMode(string mode) => mode.ToLowerInvariant() switch
+    {
+        "alert" or "crimson" or "red" => ("[255,30,30]", 100),
+        "coding" or "cyan" or "blue" => ("[0,200,255]", 80),
+        "chill" or "amber" => ("[255,170,40]", 45),
+        "daylight" => ("[255,244,220]", 90),
+        "blackout" or "stealth" or "off" => ("[0,0,0]", 0),
+        _ => null,
+    };
+
+    /// <summary>Which light mode each workspace mood wears.</summary>
+    public static string LightForMode(string mode) => mode.ToLowerInvariant() switch
+    {
+        "coding" => "coding", "gaming" => "alert", "research" => "daylight",
+        "creative" => "chill", "chill" => "chill", _ => "daylight",
+    };
+
+    public static bool LightConnected(Kernel k) =>
+        !string.IsNullOrWhiteSpace(k.Settings.Get("homeassistant.url")) &&
+        !string.IsNullOrWhiteSpace(k.Settings.Get("homeassistant.token"));
+
+    /// <summary>Set room lights through Home Assistant. Caller checks LightConnected first.</summary>
+    public static async Task<(bool Ok, string Text)> RoomLight(Kernel k, string rgb, int percent, string? entity, CancellationToken c)
+    {
+        var url = k.Settings.Get("homeassistant.url")!.TrimEnd('/');
+        var token = k.Settings.Get("homeassistant.token")!;
+        var service = percent <= 0 ? "turn_off" : "turn_on";
+        var extra = percent <= 0 ? "" : ",\"rgb_color\":" + rgb + ",\"brightness_pct\":" + Math.Clamp(percent, 1, 100);
+        var body = "{\"entity_id\":" + (entity is { Length: > 0 } id ? "\"" + id.Replace("\"", "") + "\"" : "\"all\"") + extra + "}";
+        var script = "$h = @{ Authorization = 'Bearer " + token.Replace("'", "''") + "'; 'Content-Type' = 'application/json' }; Invoke-RestMethod -Method Post -Uri " + Q(url + "/api/services/light/" + service) + " -Headers $h -Body " + Q(body) + " | Out-Null; Write-Output 'done'";
+        var (code, text) = await Ps(script, 30, c);
+        return (code == 0, code == 0 ? "Room light set." : "NOT DONE. Home Assistant did not answer. " + text);
+    }
+
     public static string Q(string s) => "'" + s.Replace("'", "''") + "'";
 }

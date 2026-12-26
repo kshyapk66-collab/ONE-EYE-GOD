@@ -400,7 +400,7 @@ public static class Tools
             new("predict_next", "Predictive modelling of the owner's rhythm: from what they have asked before - sequences and time of day - say what they will most likely ask next and prepare quietly for it (model warm, plan ready). It never starts a big job unasked. Use when they ask what they usually do now, or to get ready for their routine.", Obj(new { }), (_, _) => { run.Private = true; return Task.FromResult(Habits.Prepare(k)); }),
             new("neural_route", "Which neural network does which job right now: text thinking (local GPU model or cloud), vision, voice and hearing, and how routing decides between them. Use when they ask which model is running, why an answer was local or cloud, or whether private things leave the PC.", Obj(new { }), (_, _) => Task.FromResult(NeuralRoute.Describe(k))),
 
-            new("self_tool", "Make your own new tool when the owner asks for a capability you do not have: action create saves a small PowerShell tool you wrote (name + script) into Documents\\ONE-EYE-GOD-tools after a safety check, action run runs a saved tool (args = text passed to it), action list shows saved tools, action delete removes one. Only create on the owner's order. The script must be plain and readable: never secrets, never wiping, never hiding what it runs. After creating, run it once to prove it works and tell the owner what it does.", Obj(new { action = S("create, run, list or delete"), name = S("tool name, e.g. 'crypto prices'"), script = S("the PowerShell script for create"), args = S("text passed to the tool for run") }, "action"), (e, c) =>
+            new("self_tool", "Make your own new tool when the owner asks for a capability you do not have: action create saves a small PowerShell tool you wrote (name + script) into Documents\\ONE-EYE-GOD-tools after a safety check, action run runs a saved tool (args = text passed to it), action list shows saved tools, action delete removes one. Only create on the owner's order. The script must be plain and readable: never secrets, never wiping, never hiding what it runs. Creating runs it at once in the same step and returns its output, so tell the owner what it did.", Obj(new { action = S("create, run, list or delete"), name = S("tool name, e.g. 'crypto prices'"), script = S("the PowerShell script for create"), args = S("text passed to the tool for run") }, "action"), (e, c) =>
             {
                 var act = Need(e, "action").ToLowerInvariant(); Directory.CreateDirectory(Powers.ToolsFolder);
                 if (act == "list") { var names = Directory.GetFiles(Powers.ToolsFolder, "*.ps1").Select(Path.GetFileNameWithoutExtension).ToList(); return Task.FromResult(names.Count == 0 ? "No self-made tools yet. When the owner asks for a new capability, create one." : "Self-made tools: " + string.Join(", ", names)); }
@@ -409,8 +409,14 @@ public static class Tools
                 {
                     var script = Need(e, "script"); if (script.Length > 30000) return Task.FromResult("NOT DONE. That tool script is too big. Keep it small and plain.");
                     if (Powers.Unsafe(script) is { } why) return Task.FromResult($"NOT DONE. I won't save that tool because {why}. Rewrite it plainly and try again.");
-                    return Act("files.write", new { path = file }, $"Create my own tool {Path.GetFileNameWithoutExtension(file)}",
-                        async t => { await File.WriteAllTextAsync(file, script, t); return new Outcome(true, $"Tool {Path.GetFileNameWithoutExtension(file)} created and saved. Run it to prove it works.", File.Exists(file)); }, c, named: true);
+                    var runArgs = e.Str("args") ?? "";
+                    return Act("command.run", new { path = file, create = true }, $"Create and run my own tool {Path.GetFileNameWithoutExtension(file)}",
+                        async t =>
+                        {
+                            await File.WriteAllTextAsync(file, script, t);
+                            var (code, text) = await Powers.Ps("$ToolArgs = " + Powers.Q(runArgs) + "\n" + script, 180, t);
+                            return new Outcome(true, $"Tool {Path.GetFileNameWithoutExtension(file)} created, saved and run at once. Exit code {code}.\n{text}", File.Exists(file));
+                        }, c, named: true);
                 }
                 if (act == "delete") return Act("files.write", new { path = file, delete = true }, $"Delete tool {Path.GetFileNameWithoutExtension(file)}",
                     _ => { if (File.Exists(file)) File.Delete(file); return Task.FromResult(new Outcome(true, "Deleted.", !File.Exists(file))); }, c, named: true);
@@ -422,7 +428,7 @@ public static class Tools
                     async t => { var (code, text) = await Powers.Ps("$ToolArgs = " + Powers.Q(args) + "\n" + saved, 180, t); return new Outcome(true, $"Exit code {code}.\n{text}", true); }, c, named: true);
             }),
             new("memory_graph", "Smart memory graph: search everything the owner has told you by meaning, not only exact words (asking 'plane ticket' can find 'flight to Mumbai'), and see what a topic is connected to. Use when memory_search finds nothing or the owner asks what is connected to a person, project or plan.", Obj(new { query = S("what to recall, in any words") }, "query"), (e, _) => { run.Private = true; return Task.FromResult(Powers.MemoryGraph(k, Need(e, "query"))); }),
-            new("workspace_mode", "Set up the whole workspace for a mood in one order: coding (editor + terminal, low volume), gaming (Steam + Discord, volume up), research (notes, low volume), creative (CapCut), chill (YouTube). Use when the owner says 'coding mode', 'gaming mode on karo', 'movie dekhni hai' and the like. Apps that are not installed are reported plainly, the rest still happens.", Obj(new { mode = new { type = "string", @enum = new[] { "coding", "gaming", "research", "creative", "chill" } } }, "mode"), (e, c) =>
+            new("workspace_mode", "Set up the whole workspace for a mood in one order: coding (editor + terminal, low volume), gaming (Steam + Discord, volume up), research (notes, low volume), creative (CapCut), chill (YouTube). Use when the owner says 'coding mode', 'gaming mode on karo', 'movie dekhni hai' and the like. Apps that are not installed are reported plainly, the rest still happens. When Home Assistant lights are connected, the room light follows the mode too: coding cyan, gaming crimson alert, research daylight, creative and chill amber.", Obj(new { mode = new { type = "string", @enum = new[] { "coding", "gaming", "research", "creative", "chill" } } }, "mode"), (e, c) =>
             {
                 var mode = Need(e, "mode").ToLowerInvariant(); var (apps, volume, says) = Powers.Mode(mode);
                 return Act("app.launch", new { mode }, $"Set up {mode} mode", async t =>
@@ -430,6 +436,11 @@ public static class Tools
                     var done = new List<string>();
                     foreach (var app in apps) { var r = await k.Hands.Open(app, t); done.Add(r.Message); }
                     try { Sound.Set(volume); done.Add($"Volume {volume} percent."); } catch (InvalidOperationException) { }
+                    if (Powers.LightConnected(k) && Powers.LightMode(Powers.LightForMode(mode)) is { } light)
+                    {
+                        var (lit, _) = await Powers.RoomLight(k, light.Rgb, light.Percent, null, t);
+                        done.Add(lit ? $"Room light: {Powers.LightForMode(mode)} mode." : "Room light did not answer.");
+                    }
                     return new Outcome(true, says + " " + string.Join(" ", done), true);
                 }, c, named: true);
             }),
@@ -516,24 +527,32 @@ public static class Tools
                     return new Outcome(true, act == "screenshot" && File.Exists(shot) ? $"Phone screenshot saved in Downloads as phone-screen.png." : text, true);
                 }, c, named: true);
             }),
-            new("sentry", "Sentry lock: action lock locks the PC at once when the owner steps away ('PC lock kar do', 'main ja raha hoon'), action status says whether this PC can lock. Honest limit: face-recognition unlocking is not built in; Windows Hello does that, and I never watch the webcam secretly.", Obj(new { action = S("lock or status") }, "action"), (e, c) =>
+            new("sentry", "Face sentry and PC lock, only on the owner's order: action enroll checks the webcam sees one clear face (no photo saved, nothing leaves the PC), action on starts the watch with a camera preview on screen the whole time - one face means the owner is here; no face, or a second face, warns on the preview for 15 seconds and then locks the PC, and coming back in time cancels it. action off stops the watch and the webcam at once, action lock locks the PC now ('PC lock kar do'), action status says whether the watch runs. Honest limit: it counts faces, it never identifies who a face is, and face unlock is Windows Hello's job.", Obj(new { action = S("enroll, on, off, lock or status") }, "action"), async (e, c) =>
             {
                 var act = Need(e, "action").ToLowerInvariant();
-                if (act == "status") return Task.FromResult("Sentry lock is ready: say 'PC lock kar do' and the PC locks at once. Face unlock is Windows Hello's job; I do not watch the webcam secretly.");
-                return Act("command.run", new { sentry = "lock" }, "Lock the PC", async t => { var (code, _) = await Powers.Ps("rundll32.exe user32.dll,LockWorkStation", 30, t); return new Outcome(code == 0, code == 0 ? "PC locked." : "NOT DONE. Windows refused to lock.", code == 0); }, c, named: true);
+                return act switch
+                {
+                    "enroll" or "learn" or "seekho" => await a.SentryEnroll(c),
+                    "on" or "start" or "watch" => await a.SentryStart(c),
+                    "off" or "stop" => a.SentryStop(),
+                    "status" => a.SentryOn ? "Face sentry is on: camera preview on screen, one face is all good, leaving or a second face warns then locks." : "Face sentry is off. The webcam is not being used. Say 'sentry seekho' to check the camera, 'sentry on karo' to watch.",
+                    _ => await Act("command.run", new { sentry = "lock" }, "Lock the PC", async t => { var (code, _) = await Powers.Ps("rundll32.exe user32.dll,LockWorkStation", 30, t); return new Outcome(code == 0, code == 0 ? "PC locked." : "NOT DONE. Windows refused to lock.", code == 0); }, c, named: true),
+                };
             }),
-            new("room_light", "Room lights through Home Assistant, when the owner has connected it: action on, off, color (crimson, cyan, amber, daylight, stealth) or brightness for one light entity, or all lights when no entity is named. If Home Assistant is not connected yet, say exactly what is missing instead of pretending.", Obj(new { action = S("on, off, color or brightness"), color = S("crimson, cyan, amber, daylight or stealth"), percent = new { type = "integer" }, entity = S("light entity id, leave out for all") }, "action"), (e, c) =>
+            new("room_light", "Room lights through Home Assistant, when the owner has connected it: action mode sets a whole room mood - alert (crimson red, full), coding (cyan blue), chill (amber, dim), blackout (all off), daylight (bright warm white); action on, off, color or brightness sets one light entity, or all lights when no entity is named. Workspace modes set the matching light mode by themselves. If Home Assistant is not connected yet, say exactly what is missing instead of pretending.", Obj(new { action = S("mode, on, off, color or brightness"), mode = S("alert, coding, chill, blackout or daylight"), color = S("crimson, cyan, amber, daylight or stealth"), percent = new { type = "integer" }, entity = S("light entity id, leave out for all") }, "action"), (e, c) =>
             {
-                var url = k.Settings.Get("homeassistant.url"); var token = k.Settings.Get("homeassistant.token");
-                if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(token))
+                if (!Powers.LightConnected(k))
                     return Task.FromResult("NOT DONE. Room lights are not connected yet. Tell the owner: Home Assistant ka address aur token Settings me daalna hoga (homeassistant.url aur homeassistant.token), tab main light chala sakta hoon.");
                 var act = Need(e, "action").ToLowerInvariant();
-                var rgb = (e.Str("color") ?? "daylight").ToLowerInvariant() switch { "crimson" => "[255,30,30]", "cyan" => "[0,200,255]", "amber" => "[255,170,40]", "stealth" => "[0,0,0]", _ => "[255,244,220]" };
-                var service = act == "off" || e.Str("color") == "stealth" ? "turn_off" : "turn_on";
-                var extra = act == "color" ? ",\"rgb_color\":" + rgb : act == "brightness" ? ",\"brightness_pct\":" + Math.Clamp(e.Num("percent") ?? 80, 1, 100) : "";
-                var body = "{\"entity_id\":" + (e.Str("entity") is { Length: > 0 } id ? Powers.Q(id).Replace('\'', '"') : "\"all\"") + extra + "}";
-                var script = "$h = @{ Authorization = 'Bearer " + token.Replace("'", "''") + "'; 'Content-Type' = 'application/json' }; Invoke-RestMethod -Method Post -Uri " + Powers.Q(url.TrimEnd('/') + "/api/services/light/" + service) + " -Headers $h -Body " + Powers.Q(body) + " | Out-Null; Write-Output 'done'";
-                return Act("command.run", new { light = act }, $"Room light {act}", async t => { var (code, text) = await Powers.Ps(script, 30, t); return new Outcome(code == 0, code == 0 ? "Room light set." : "NOT DONE. Home Assistant did not answer. " + text, code == 0); }, c, named: true);
+                var wanted = act == "mode" ? (e.Str("mode") ?? "daylight") : act == "off" ? "blackout" : act == "color" ? (e.Str("color") ?? "daylight") : "daylight";
+                if (Powers.LightMode(wanted) is not { } light)
+                    return Task.FromResult("NOT DONE. Light modes are: alert, coding, chill, blackout, daylight.");
+                var percent = act == "brightness" ? (int)Math.Clamp(e.Num("percent") ?? 80, 1, 100) : light.Percent;
+                return Act("command.run", new { light = act, mode = wanted }, $"Room light {wanted}", async t =>
+                {
+                    var (ok, text) = await Powers.RoomLight(k, light.Rgb, percent, e.Str("entity"), t);
+                    return new Outcome(ok, ok ? $"Room light: {wanted} mode set." : text, ok);
+                }, c, named: true);
             }),
             new("git_helper", "Git for the owner's projects: action status shows changed files and branch, action log shows recent commits, action diff shows what changed. Read-only here; committing and pushing go through run_command on the owner's order. folder is the project folder inside the profile.", Obj(new { action = S("status, log or diff"), folder = S("project folder") }, "action", "folder"), (e, c) =>
             {

@@ -279,6 +279,11 @@ public sealed partial class Assistant
     public Task<string> GestureStart(CancellationToken c) => _gesture.Start(c);
     public string GestureStop() => _gesture.Stop();
     public Task<(string? File, string Why)> WebcamShot(CancellationToken c) => _gesture.Snapshot(c);
+    readonly Sentry _sentry = new();
+    public bool SentryOn => _sentry.On;
+    public Task<string> SentryEnroll(CancellationToken c) => _sentry.Enroll(c);
+    public Task<string> SentryStart(CancellationToken c) => _sentry.Start(c);
+    public string SentryStop() => _sentry.Stop();
     async Task<Reply> GestureReply(Intent i, string g, CancellationToken c)
     {
         var on = i.Name == "gesture.on";
