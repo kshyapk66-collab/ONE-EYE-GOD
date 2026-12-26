@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace OneEyeGod.Core.Mind;
 
 /// <summary>The owner's mode switch, by voice (owner's order, 25 Dec 2026): "Devil Eye" turns the red DEVIL EYE
-/// mode on; "God" or "God Eye" brings the normal golden GOD EYE back. No other word changes the mode -
+/// mode on; "God" or "God Eye" brings the normal blue-eyed character back. No other word changes the mode -
 /// the old Sharingan / deep focus / god mode words no longer do anything. "God" is also the wake word, so
 /// "God, story likho" is a wake plus an order, not a mode change; only "God" said on its own is.</summary>
 public static partial class Sharingan

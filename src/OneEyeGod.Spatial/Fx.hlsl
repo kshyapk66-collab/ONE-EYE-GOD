@@ -14,7 +14,7 @@ I vs(V v) { I o; float4 w = mul(float4(v.p, 1), world); o.h = mul(w, vp); o.w = 
 float hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
 float noise(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + 1), f.x), f.y); }
 float ease(float t) { t = saturate(t); return t * t * (3 - 2 * t); }
-float3 accent() { return lerp(CYAN, mood.z > .5 ? GOLD : CRIM, mood.x); }
+float3 accent() { return lerp(CYAN, CRIM, mood.x); }   // normal character glow is blue; DEVIL EYE high mode floods it red
 
 // ---- Machined titanium under two studio softboxes ----------------------------------------------------------------------
 float3 env(float3 r)
@@ -106,168 +106,108 @@ float4 ps_arc(I i) : SV_Target
 float4 ps_glow(I i) : SV_Target { float2 p = i.t * 2 - 1; float r = dot(p, p); float g = exp(-r * 5) * saturate(1 - r); return float4(col.rgb * g * col.a, g * col.a * a.x); }
 float4 ps_disc(I i) : SV_Target { float2 p = (i.t - .5) * b.x; float r = length(p); float w = max(fwidth(r), .6); float m = smoothstep(a.x + w * .5, a.x - w * .5, r) * col.a; m *= lerp(1, smoothstep(a.x, a.x * .2, r), a.y); return float4(col.rgb * m, m); }
 
-// ---- The eye -----------------------------------------------------------------------------------------------------------
-// Three comma marks on a ring, and the three-bladed wheel they melt into. Both are distance fields, so every stage between them is a real shape.
-float wrap(float x) { return x - TAU * round(x / TAU); }
-float marks(float r, float th, float3 on)
-{
-    float d = r - lerp(.02, .225, saturate(on.x * 3));
-    [unroll] for (int k = 0; k < 3; k++)
-    {
-        float q = on[k]; if (q < .01) continue; float a1 = wrap(th - k * TAU / 3 - .2 + (1 - q) * 2.2), R = lerp(.16, .575, q), z = .128 * q;
-        float2 h = float2(r * sin(a1), r * cos(a1) - R); d = min(d, length(h) - z);
-        float s1 = a1 / .74, rc = R + z * 1.35 * s1 * (1.7 - s1); if (s1 > 0 && s1 < 1) d = min(d, (abs(r - rc) - z * pow(1 - s1, .72)) * .86);
-    }
-    return d;
-}
-float wheel(float r, float th)
-{
-    float u = r - .34, L = -1.047 + 2.27 * u - .593 * u * u, R = .75 * exp(-(r - .31) / .07) - .017 + .21 * pow(saturate((r - .31) / .69), 1.2), d = r - .325;
-    float m_ = (L + R) * .5, h = max((R - L) * .5, 0); [unroll] for (int k = 0; k < 3; k++) { float a1 = wrap(th - k * TAU / 3 - m_); d = min(d, (abs(a1) - h) * r * .82); }
-    return d;
-}
-// The blades swell out of the pupil while the marks still turn, reach them, and draw them in. At both ends the shape is exact.
-float melt(float x, float y, float m)
-{
-    if (m <= .001) return x; if (m >= .999) return y; x += .16 * ease((m - .60) / .40); y += .34 * (1 - ease(m / .80)); float k = .11 * sin(m * PI) + .001, h = saturate(.5 + .5 * (y - x) / k); return lerp(y, x, h) - k * h * (1 - h);
-}
-// The eye is a ball, worked out per pixel: its outline is always a circle, the iris is a bowl sunk into it, the marks stand up out of the bowl,
-// and a clear dome covers it. Looking aside turns all of that, so near parts pass over far ones as they would in glass and metal.
-struct Eye { float ang, red, m, blur, pupil; float3 on; };
-// ONE EYE GOD's own pattern, made for this project: twelve points, each joined to the fifth after it, around an open centre. Four lines arrive with each step,
-// and at the end a ring closes round them.
-float lattice(float r, float th, Eye y)
-{
-    const float R = .80, IN = R * .258819; float d = r - lerp(.02, .155, saturate(y.on.x * 3)), open = r - R;
-    [unroll] for (int j = 0; j < 12; j++) { float g = y.on[j % 3]; float t = th - j * TAU / 12 + (1 - g) * 1.4; float l = max(abs(r * cos(t) - IN) - lerp(-.02, .017, g), open); d = min(d, l); float2 n = float2(r * sin(t), r * cos(t) - R * g); d = min(d, length(n) - lerp(-.02, .040, g) - .012 * y.m); }
-    return min(d, abs(r - R) - lerp(-.02, .016, y.m));
-}
-float inkAt(float2 e, Eye y)
-{
-    float r = length(e) / .945, th = atan2(e.x, -e.y) - y.ang;
-    Eye god = y; god.on = float3(1, 1, 1); god.m = 1; float divine = lattice(r, th, god);
-    // At rest the golden twelve-line GOD EYE; as the flood rises its lines melt into the DEVIL EYE marks and wheel.
-    return melt(divine, melt(marks(r, th, y.on), wheel(r, th), y.m), ease(y.red) * (1 - saturate(mood.z)));
-}
-float relief(float2 e, Eye y)
-{
-    float r = length(e), z = -.30 * (1 - r * r); float hole = lerp(y.pupil, .212, y.red); z -= .20 * smoothstep(hole + .02, hole - .05, r) * (1 - y.m) ;
-    { float d = inkAt(e, y); float form = max(.78, y.red * (1 - saturate(mood.z))); z += .135 * smoothstep(.022, -.040, d) * form * saturate(1 - y.blur * 5) * lerp(smoothstep(.215, .30, r), 1, max(y.m, 1 - y.red)); float g = .165 * ease((y.m - .72) / .28); z += .05 * sqrt(saturate(1 - r * r / (g * g + 1e-5))) * step(.001, g) * y.red; }
-    return z * .80;
-}
-// a: ignition, pupil, red flood, voice level    b: fibre turn, focus flash, presence, blur (radians)    c: the three marks, how far they have become the wheel    col: pattern angle, look x, look y
-float4 ps_iris(I i) : SV_Target
-{
-    float2 p = (i.t * 2 - 1) * 1.05; float r0 = length(p), w = max(fwidth(r0), .003); if (r0 > 1 + w) discard;
-    float3 N = float3(p, sqrt(saturate(1 - r0 * r0))), ray = normalize(float3(p * .16, -1)); float sy = sin(col.g), cy = cos(col.g), sx = sin(col.b), cx = cos(col.b);
-    float3 F = float3(sy * cx, sx, cy * cx), X = float3(cy, 0, -sy), Y = normalize(float3(0, 1, 0) - F * F.y); X = normalize(X - F * dot(X, F)); float3x3 to = float3x3(X, Y, F);
-    float3 n = mul(to, N), v = mul(to, ray), Lw = normalize(float3(-.50, -.62, .60)), L = mul(to, Lw); Eye y; y.ang = col.r; y.red = saturate(a.z * 1.4 - .2); y.m = c.w; y.blur = b.w; y.pupil = a.y; y.on = c.xyz; const float Z0 = .60, RI = .80;
-    float devil = a.z * (1 - saturate(mood.z)); float3 glow = lerp(GOLD, float3(1, .10, .10), devil), k; float lit = .30 + .70 * a.x;
-    if (n.z > Z0)
-    {
-        float3 d = refract(v, n, 1 / 1.22); float3 q = n; float t0 = (n.z - (Z0 + .12)) / max(-d.z, .2); q += d * max(t0, 0); float dt = (.12 + .46) / 30 / max(-d.z, .2); float3 last = q; bool hit = false;
-        [loop] for (int s1 = 0; s1 < 30; s1++) { if (q.z < Z0 + relief(q.xy / RI, y)) { hit = true; break; } last = q; q += d * dt; }
-        [loop] for (int s2 = 0; s2 < 5; s2++) { float3 h = (last + q) * .5; if (h.z < Z0 + relief(h.xy / RI, y)) q = h; else last = h; }
-        float2 e = q.xy / RI; float r = length(e), w1 = w * 1.5, dd = .006; float h0 = relief(e, y); float3 nn = normalize(float3(-(relief(e + float2(dd, 0), y) - h0) / (dd * RI), -(relief(e + float2(0, dd), y) - h0) / (dd * RI), 1));
-        float tq = atan2(e.y, e.x) + b.x, u = saturate((r - a.y) / (1 - a.y)); float2 c1 = float2(cos(tq), sin(tq)); float f1 = noise(c1 * 17 + u * 1.1 + 3), f2 = noise(c1 * 41 + u * 2.3 + 9), f3 = noise(c1 * 88 + u * 3 + 21); float fib = saturate(f1 * .5 + f2 * .36 + f3 * .30 - .22); fib = fib * fib * 1.9;
-        float jag = (f2 - .5) * .34, red = ease((a.z * 1.5 - u - .18 + jag) / .20), front = exp(-pow((a.z * 1.5 - u - .18 + jag) / .07, 2)) * step(.001, a.z) * step(a.z, .995);
-        float dif = saturate(dot(nn, L)); float3 H = normalize(L - v);
-        // at rest: blue fibres on the wall of the bowl, a deep pupil, one point of light far down in it
-        k = lerp(float3(.170, .085, .006), float3(.92, .52, .05), fib); k = lerp(k, float3(1.12, .82, .38), saturate(fib * 1.5 - .62) * (1 - u * .55)); k += float3(1.1, .72, .25) * exp(-pow((u - .14) / .05, 2)) * .40 * (.5 + fib); k *= (.45 + .75 * dif) * lit * (1 + .55 * a.w);
-        k *= lerp(1, .40, ease((r - .62) / .38)); k = lerp(k, float3(.024, .012, .001) + float3(1.1, .72, .25) * exp(-r * r / (.0016 + .006 * a.w + .02 * b.y)) * a.x * 1.4, smoothstep(a.y + w1, a.y - w1, r)); k += GOLD * exp(-pow((r - a.y) / .016, 2)) * .55 * a.x;
-        {
-            // The form is always present: golden GOD EYE at rest, melting into the red DEVIL EYE as devil rises.
-            float th = atan2(e.x, -e.y) - col.r, m = c.w; float3 g = lerp(lerp(float3(.46, .24, .018), float3(.98, .64, .10), ease((r - .14) / .42)), lerp(float3(.46, .008, .018), float3(.95, .070, .060), ease((r - .14) / .42)), devil); g *= .80 + .42 * fib; float band = smoothstep(.775 - w1, .775 + w1, r); g = lerp(g, lerp(float3(.34, .18, .030), float3(.34, .022, .060), devil) * (.85 + .35 * fib), band * lerp(.62, 1, m));
-            float ta = frac(th / TAU * 60), tk = smoothstep(.5 * w1 * 60 / (TAU * max(r, .1)) + .10, .06, abs(ta - .5)), dial = smoothstep(.040, .040 - w1, abs(r - .405)) * tk * saturate(c.z) * (1 - m) * .75;
-            float sect = wrap((th - .90) * 3) / 3, ar = smoothstep(.40, .37, abs(sect)), tb = frac(sect / .105 + .5), bow = r - .715 + sect * sect * .10; float scale_ = (smoothstep(.006 + w1, .006, abs(bow)) + smoothstep(.5 * w1 / (.105 * .7) + .07, .05, abs(tb - .5)) * step(0, bow) * smoothstep(.062, .062 - w1, bow)) * ar * ease(m * 2 - 1);
-            float ink = 0; int cnt = b.w > .004 ? 12 : 1; [loop] for (int j = 0; j < cnt; j++) { Eye y1 = y; y1.ang += cnt > 1 ? ((j + .5) / cnt - .5) * b.w : 0; ink += smoothstep(w1 * .8, -w1 * .8, inkAt(e, y1)); } ink /= cnt;
-            float sh = smoothstep(.05, -.05, inkAt(e + L.xy * .085, y)) * (1 - ink) * saturate(1 - b.w * 5);                                        // the raised marks throw a shadow on the bowl
-            g *= (.52 + .72 * dif) * (1 - .62 * sh); g += lerp(float3(1, .66, .16), float3(1, .16, .10), devil) * exp(-pow((r - .50) / .20, 2)) * .16 * (1 - band); g = lerp(g, lerp(float3(.05, .030, .003), float3(.05, .003, .008), devil), saturate(max(dial, scale_)) * .9);
-            float rays = pow(abs(sin(th * 6)), 18) * smoothstep(.16, .52, r) * smoothstep(1.0, .70, r); g += GOLD * rays * (1 - devil) * (.45 + .85 * a.w);
-            float flame = noise(e * 5 + float2(0, -scr.z * 1.35)); g += float3(1, .22, .03) * devil * smoothstep(.42, .96, r) * pow(flame, 3) * 1.5;
-            float3 metal = lerp(float3(.030, .018, .002), float3(.012, .004, .007), devil) + lerp(float3(.16, .10, .020), float3(.07, .026, .030), devil) * dif * dif + float3(1, .86, .62) * pow(saturate(dot(nn, H)), 90) * .30 + lerp(GOLD, float3(1, .10, .08), devil) * pow(1 - saturate(nn.z), 1.6) * .85;     // black, polished, edges catching the red around them
-            float hollow = smoothstep(.235, .20, r) * (1 - m) * devil; metal = lerp(metal, float3(.006, .001, .002), hollow); g = lerp(g, metal, ink);
-            float ge = .165 * ease((m - .72) / .28), gm = smoothstep(ge + w1, ge - w1, r) * step(.001, ge);
-            float slitD = length(e / float2(.052 + .020 * a.w, .30)) - 1, slit = smoothstep(w1 * 14, -w1 * 14, slitD) * devil * ease(m * 2 - .2);
-            float slitRim = exp(-pow(slitD * .30, 2) / .0012) * devil * ease(m * 2 - .2);
-            g = lerp(g, lerp(float3(.98, .66, .10), float3(.95, .060, .055), devil) * (.55 + .70 * dif) + pow(saturate(dot(nn, H)), 24) * .5, gm * (1 - slit));
-            g = lerp(g, float3(.004, .000, .001), slit); g += float3(1.25, .14, .05) * slitRim * (1 - slit) * (1 + .8 * a.w);
-            g *= 1 + .18 * a.w; g += lerp(float3(1, .72, .25), float3(1, .25, .18), devil) * front * 1.4; k = lerp(k, g, max(red, .94));
-        }
-        k *= lerp(1, .12, smoothstep(.93, 1.0, r)); k += glow * exp(-pow((r - .985) / .020, 2)) * .55 * lit;                                        // the seat the dome is held in
-        k += lerp(float3(1.3, .82, .30), float3(1.3, .35, .28), devil) * b.y * exp(-r * r * 3.2) * .8;
-    }
-    else
-    {   // the ball around it: dark, glossy, with a few fine lines cut into it
-        k = lerp(float3(.068, .042, .008), float3(.050, .006, .012), devil) * (.5 + 1.6 * saturate(dot(n, L))); float la = atan2(n.x, -n.y) / TAU; float ln = exp(-pow((n.z - .47) / .010, 2)) + .6 * exp(-pow((n.z - .20) / .008, 2)); float tick = smoothstep(.16, .08, abs(frac(la * 48) - .5)) * step(.30, n.z) * step(n.z, .40);
-        k += glow * (ln * .55 + tick * .38) * lit; k += glow * .30 * exp(-(Z0 - n.z) / .07) * lit;
-    }
-    // the dome and the ball share one polished surface, and the room in it stays put while the eye turns under it
-    float3 rf = reflect(ray, N); float fr = pow(1 - saturate(N.z), 3); float2 box = float2(dot(rf, normalize(float3(.80, -.60, 0))), dot(rf, normalize(float3(-.42, -.58, .70)))); float2 hl = float2((p.x + .36) * .88 + (p.y + .43) * -.47, (p.y + .43) * .88 + (p.x + .36) * .47);
-    k += float3(1, .99, .98) * smoothstep(1.10, .80, length(hl / float2(.200, .070))) * .95 * lit; float2 h2 = float2(p.x - .34, p.y - .47); k += lerp(float3(1, .82, .48), float3(1, .62, .58), devil) * smoothstep(1.2, .2, length(h2 / float2(.11, .040))) * .30 * lit;
-    float strip = smoothstep(.10, 0, abs(r0 - .90)) * smoothstep(.15, .85, dot(normalize(p + 1e-4), normalize(float2(.45, .89)))); k += glow * strip * .42 * lit; k += lerp(glow, 1, .25) * fr * .75 * lit;
-    float al = smoothstep(1 + w, 1 - w, r0) * col.a * saturate(.25 + a.x * 2) * b.z; return float4(k, .985) * al;
-}
-// ---- DEVIL EYE ornaments: obsidian horns, brow spikes and three claw blades around the ball, from the owner's picture.
-// Distance fields again, so they grow out of the GOD EYE during the transformation and stay sharp at any size.
-// a: devil amount 0..1, front layer (0 horns behind the ball, 1 claws in front), voice level, turn
+// ---- The character -------------------------------------------------------------------------------------------------
+// A silver robot head in the owner's reference style, drawn as distance fields in our own code (no picture pasted
+// in, no outside repo embedded), so it stays sharp at any size and can really move: the head sways and turns with
+// the gaze, the eyes blink and pulse with the voice, and the mouth grille lights while it speaks. Normal mode the
+// eyes and glow are blue; DEVIL EYE high mode floods them red, melting through every colour between.
+// a: ignition, pupil, red flood, voice level    b: turn, focus flash, presence, blur    c: speaking, listening, thinking, melt    col: pattern angle, look x, look y
 float sdSeg(float2 p, float2 a1, float2 b1, float r1, float r2)
 {
     float2 pa = p - a1, ba = b1 - a1; float h = saturate(dot(pa, ba) / dot(ba, ba));
     return length(pa - ba * h) - lerp(r1, r2, h);
 }
-float devilShape(float2 p, float front)
+float sdEll(float2 p, float2 c, float2 r) { float2 q = (p - c) / r; return (length(q) - 1) * min(r.x, r.y); }
+float smin(float a, float b, float k) { float h = saturate(.5 + .5 * (b - a) / k); return lerp(b, a, h) - k * h * (1 - h); }
+float headShape(float2 p)
 {
-    float2 q = float2(abs(p.x), p.y); float d = 9;
-    if (front < .5)
-    {
-        // two great horns curving up and out, tips sharp
-        d = min(d, sdSeg(q, float2(.55, -.22), float2(.92, -.48), .17, .12));
-        d = min(d, sdSeg(q, float2(.92, -.48), float2(1.12, -.94), .12, .06));
-        d = min(d, sdSeg(q, float2(1.12, -.94), float2(1.18, -1.40), .06, .010));
-        // brow ridge sweeping over the eye
-        d = min(d, sdSeg(q, float2(.12, -.58), float2(.62, -.72), .09, .075));
-        d = min(d, sdSeg(q, float2(.62, -.72), float2(1.04, -.44), .075, .03));
-        // cheek spikes pointing down and out
-        d = min(d, sdSeg(q, float2(.80, .16), float2(1.20, .50), .10, .02));
-        d = min(d, sdSeg(q, float2(.64, .54), float2(1.00, .94), .085, .018));
-        // jaw spikes under the eye
-        d = min(d, sdSeg(q, float2(.32, .74), float2(.54, 1.16), .085, .015));
-        d = min(d, sdSeg(float2(p.x, p.y), float2(0, .82), float2(0, 1.32), .09, .010));
-    }
-    else
-    {
-        // three long claw blades slashing diagonally across, as in the picture
-        [unroll] for (int k = 0; k < 3; k++)
-        {
-            float off = (k - 1) * .34;
-            d = min(d, sdSeg(p, float2(.62 + off, -1.02), float2(-.28 + off, .86), .012, .055));
-            d = min(d, sdSeg(p, float2(.30 + off, -.34), float2(-.28 + off, .86), .070, .012));
-        }
-    }
+    float d = sdEll(p, float2(0, -.24), float2(.54, .58));                                   // cranium
+    d = smin(d, sdEll(p, float2(0, .26), float2(.40, .48)), .09);                            // face and jaw
+    float2 q = float2(abs(p.x), p.y);
+    d = max(d, -sdEll(q, float2(.66, -.50), float2(.20, .32)));                              // temple cuts: an angular skull, not an egg
+    d = max(d, (q.x - (.47 - .16 * smoothstep(.15, .85, p.y))) * .9);                        // tapered jaw line
+    d = smin(d, sdEll(q, float2(.45, .14), float2(.18, .34)), .06);                          // cheek guards
+    d = smin(d, length(q - float2(.63, -.04)) - .155, .05);                                  // ear discs
+    d = smin(d, sdSeg(p, float2(-.30, .72), float2(.30, .72), .16, .16), .08);               // neck
+    d = max(d, p.y - .98);                                                                   // cut at the shoulders
     return d;
 }
-float4 ps_devil(I i) : SV_Target
+float4 ps_iris(I i) : SV_Target
 {
-    float grow = .55 + .45 * ease(a.x);
-    float2 p = (i.t * 2 - 1) * 1.55 / grow;
-    float sway = sin(a.w * 2.2) * .012; p.x += sway * max(-p.y, 0);
-    float d = devilShape(p, a.y);
-    float w = max(fwidth(d), .004);
+    float devil = saturate(a.z * 1.35 - .18) * (1 - saturate(mood.z));
+    float3 glow = lerp(float3(.16, .55, 1), float3(1, .12, .10), devil);
+    float2 p = (i.t * 2 - 1) * 1.08;
+    float talk = c.x * saturate(a.w * 1.6);                                                  // how hard it is talking right now
+    float tilt = sin(scr.z * .45) * .018 + col.g * .055 + sin(scr.z * 6.3) * .022 * talk + sin(scr.z * .8) * .03 * c.z;
+    float cs = cos(tilt), sn = sin(tilt); p = float2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
+    p.x -= col.g * .045 + sin(scr.z * .55) * .02 * c.z;                                      // thinking: eyes and head scan slowly
+    p.y -= col.b * .035 + sin(scr.z * 1.1) * .006 + abs(sin(scr.z * 6.3)) * .018 * talk - .022 * c.y;   // nod on syllables; lean in to listen
+    float d = headShape(p);
+    float w = max(fwidth(d), .0035);
     float body = smoothstep(w, -w, d);
-    if (body < .002 && d > .22) discard;
-    // obsidian: near black, polished, with lava cracks glowing through it
-    float crack = noise(p * 7 + a.y * 13) * .6 + noise(p * 17 - a.y * 7) * .4;
-    float lava = pow(saturate(1 - abs(crack - .52) * 6), 3);
-    float shade = saturate(.5 - p.y * .35 + p.x * .18);
-    float3 k = float3(.012, .006, .010) + float3(.10, .05, .07) * shade * shade;
-    k += float3(1.15, .10, .03) * lava * (.55 + .75 * a.z + .25 * sin(scr.z * 2.4 + p.x * 4));
-    k += float3(1, .16, .05) * exp(-max(d, 0) * 9) * .55 * (1 + .8 * a.z);
-    k += float3(.9, .85, .9) * pow(saturate(1 - abs(d + .035) * 14), 3) * .35;
-    float al = body * ease(a.x) * col.a;
-    float glow = exp(-max(d, 0) * 5.5) * (1 - body) * ease(a.x) * col.a;
-    return float4(k * al + float3(1, .12, .03) * glow * .30 * (1 + a.z), saturate(al + glow * .35));
+    float halo = exp(-max(d, 0) * 6.5) * (1 - body);
+    if (body < .002 && halo < .01) discard;
+    float lit = .30 + .70 * a.x;
+    float2 q = float2(abs(p.x), p.y);
+    // Silver metal: brushed, panelled, worn at the seams, lit from the upper left.
+    float brush = noise(float2(p.x * 90, p.y * 6)) * .5 + noise(p * 26) * .5;
+    float shade = saturate(.72 - p.y * .38 - q.x * .30 + brush * .16);
+    float3 metal = lerp(float3(.10, .13, .17), float3(.62, .68, .74), shade * shade);
+    metal = lerp(metal, float3(.16, .07, .07), devil * .38);                                 // the metal itself darkens toward red in high mode
+    float seam = min(abs(p.y + .46 - .30 * p.x * p.x), min(abs(q.x - .40 + .12 * p.y), abs(p.y - .34 + .18 * q.x)));
+    metal *= 1 - .55 * smoothstep(.012, .002, seam);
+    metal *= 1 - .35 * smoothstep(.010, .002, abs(p.x)) * smoothstep(-.75, -.55, p.y) * smoothstep(-.05, -.25, p.y);   // forehead centre seam
+    float crack = pow(saturate(1 - abs(noise(p * 6.5) * .6 + noise(p * 15) * .4 - .52) * 6), 3);
+    metal += glow * crack * (.10 + .85 * devil) * (1 + .6 * a.w + talk);                     // energy cracks, faint blue at rest, burning red in high mode
+    float plate = min(abs(p.y + .58 - .22 * p.x * p.x), abs(q.x - .34 + .20 * p.y));
+    metal += glow * smoothstep(.010, .002, plate) * (.10 + .35 * talk + .18 * c.z);          // plate seams light up while it talks and thinks
+    float spec = pow(saturate(1 - length((p - float2(-.30, -.52)) / float2(.42, .20))), 3);
+    metal += float3(.9, .95, 1) * spec * .55;
+    metal += glow * exp(-max(d, 0) * 14) * (.35 + .8 * devil + .5 * a.w);                    // rim light in the mode colour
+    float3 k = metal;
+    // Ear discs: dark hub, glowing ring.
+    float ear = length(q - float2(.63, -.04));
+    k = lerp(k, float3(.03, .04, .05), smoothstep(.115, .10, ear));
+    k += glow * exp(-pow((ear - .085) / .012, 2)) * (.5 + a.w);
+    // Brow plates over dark sockets.
+    float brow = sdSeg(q, float2(.10, -.30), float2(.46, -.22), .055, .045);
+    k = lerp(k, metal * .55, smoothstep(.01, -.01, brow));
+    k += glow * exp(-max(brow, 0) * 26) * .35;
+    float socket = sdEll(q, float2(.27, -.13), float2(.175, .082));
+    k = lerp(k, float3(.008, .010, .016), smoothstep(.012, -.012, socket));
+    // The eyes: slanted slits of light. They blink, look with the gaze, and pulse with the voice.
+    float blink = smoothstep(.012, 0, abs(frac(scr.z / 4.7) - .5) - .487) ;
+    float eyeH = lerp(1, .08, blink) * (1 - .38 * c.y) * (1 + .25 * talk);                   // narrowed focus listening, wide and bright talking
+    float2 ep = float2(q.x - .27 - col.g * .018 - sin(scr.z * .55) * .022 * c.z, (p.y + .13 - col.b * .012 + .02 * c.z) / max(eyeH, .08));
+    float eyeD = sdSeg(ep, float2(-.115, .028), float2(.115, -.030), .030, .020);
+    float pulse = .78 + .55 * a.w + .10 * sin(scr.z * 2.3) + .8 * b.y + 1.1 * talk + .35 * c.y + .25 * c.z * (.5 + .5 * sin(scr.z * 3.4));
+    k += glow * exp(-max(eyeD, 0) * 30) * pulse * 1.5;
+    k = lerp(k, lerp(glow, float3(1, 1, 1), .55) * (1.1 + a.w), smoothstep(.006, -.006, eyeD) * eyeH);
+    // Nose bridge and vents.
+    float nose = sdSeg(p, float2(0, -.06), float2(0, .26), .045, .075);
+    k = lerp(k, metal * 1.12, smoothstep(.01, -.01, nose) * .8);
+    float vent = sdSeg(q, float2(.055, .30), float2(.13, .335), .016, .012);
+    k = lerp(k, float3(.01, .012, .018), smoothstep(.006, -.006, vent));
+    k += glow * exp(-max(vent, 0) * 40) * (.25 + .8 * a.w);
+    // Mouth grille: dark cavity, metal teeth, light between them while it speaks.
+    float jaw = talk * .055;                                                                 // the jaw drops on loud syllables
+    float mouth = sdEll(p, float2(0, .515 + jaw * .5), float2(.215, .105 + jaw));
+    k = lerp(k, float3(.006, .008, .014), smoothstep(.012, -.012, mouth));
+    float bars = smoothstep(.30, .18, abs(frac(p.x / .058 + .5) - .5));
+    float inMouth = smoothstep(.01, -.03, mouth);
+    k += glow * inMouth * (1 - bars) * (.22 + 2.4 * talk + .5 * a.w * c.y) * (0.75 + .25 * sin(scr.z * 9.0));   // grille flickers with every syllable
+    k = lerp(k, metal * .8, inMouth * bars * smoothstep(.12 + jaw, .02, abs(p.y - .515 - jaw * .5)));
+    float lip = sdSeg(p, float2(-.24, .385), float2(.24, .385), .028, .028);
+    k = lerp(k, metal * .65, smoothstep(.008, -.008, lip));
+    k += glow * exp(-max(lip, 0) * 30) * (.18 + .5 * a.w);
+    // Chin plate and jaw seams.
+    float chin = sdSeg(p, float2(-.16, .72 + jaw), float2(.16, .72 + jaw), .035, .035);
+    k = lerp(k, metal * .7, smoothstep(.008, -.008, chin));
+    k *= lit * (1 + .16 * a.w);
+    float al = saturate(body + halo * .5) * col.a * saturate(.25 + a.x * 2) * b.z;
+    return float4(k * body + glow * halo * .45 * lit, al);
 }
+
 // The dark rim the cockpit's light sits on. a.x: which edge of the screen (0 top, 1 bottom, 2 left, 3 right)
 float4 ps_shade(I i) : SV_Target { float u = a.x < .5 ? i.t.y : a.x < 1.5 ? 1 - i.t.y : a.x < 2.5 ? i.t.x : 1 - i.t.x; float k = 1 - u; k = k * k * (3 - 2 * k) * col.a; return float4(col.rgb * k, k); }
 
