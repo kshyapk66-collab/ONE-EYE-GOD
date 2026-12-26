@@ -188,7 +188,7 @@ public sealed class Conversation : IVoice, IDisposable
     }
 
     /// <summary>Whether a name of mine, or a near spelling of one, is among the first words.</summary>
-    public static bool Called(string heard) => Regex.IsMatch(string.Join(' ', heard.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(4)), @"ONE EYE GOD|इताची|(?<!\w)j[aeu]\w*[rvw]\w*s(?!\w)|ज[ाे][\w\p{M}]*[वब][\w\p{M}]*स", RegexOptions.IgnoreCase);
+    public static bool Called(string heard) => Regex.IsMatch(string.Join(' ', heard.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(4)), @"ONE EYE GOD|(?<!\w)(hey\s+|ok\s+|okay\s+)?god(?!\w)|गॉड|(?<!\w)j[aeu]\w*[rvw]\w*s(?!\w)|ज[ाे][\w\p{M}]*[वब][\w\p{M}]*स", RegexOptions.IgnoreCase);
 
     // ------------------------------------------------------------ on this PC
 
@@ -197,7 +197,7 @@ public sealed class Conversation : IVoice, IDisposable
         _turn.Cancel(); var cts = _turn = new(); var w = Stopwatch.StartNew(); Set(Talk.Thinking);
         try
         {
-            var h = early is { IsFaulted: false, IsCanceled: false } ? await early : await _asr.Read(audio, cts.Token); Took("recognise", w.Elapsed.TotalMilliseconds); var text = Regex.Replace(h.Text, @"^\s*(hey |ok |okay |hi |हे |सुनो )?((ONE EYE GOD|one eye god|ONE EYE GOD|Jarvis|जार्विस|इताची)[,.!?। ]*)+", "", RegexOptions.IgnoreCase).Trim();
+            var h = early is { IsFaulted: false, IsCanceled: false } ? await early : await _asr.Read(audio, cts.Token); Took("recognise", w.Elapsed.TotalMilliseconds); var text = Regex.Replace(h.Text, @"^\s*(hey |ok |okay |hi |हे |सुनो )?((ONE EYE GOD|one eye god|god|गॉड|Jarvis|जार्विस)[,.!?। ]*)+", "", RegexOptions.IgnoreCase).Trim();
             // The spotter is quick and can be fooled; the recogniser has the whole sentence. If the name isn't in it, nobody called.
             if (_named) { _named = false; if (!Called(h.Text)) { Log.Info("woken by something that wasn't the name; ignored"); Rest(); return; } }
             if (text.Length < 2) { if (h.Text.Length > 0) await Answer("Yes?", "en", w); Set(Talk.Listening); return; }

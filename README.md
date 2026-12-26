@@ -11,29 +11,29 @@
 
 ![The ONE EYE GOD cockpit over the desktop](docs/images/cockpit.jpg)
 
-*The glass cockpit: the red eye at the centre turns as you speak, faster the louder your voice.*
+*The glass cockpit: the silver robot character at the centre reacts as you speak — blue glow in normal mode, red in DEVIL EYE high mode.*
 
 </div>
 
-ONE EYE GOD lives on your desktop as a glass cockpit with a red Sharingan-style eye. Talk to it or type to it, and it does the work on your PC: opens apps, presses buttons, types for you, builds websites, reverse-engineers software, and edits your videos frame by frame inside CapCut, Premiere Pro, Filmora or DaVinci Resolve. It asks before anything that can't be undone.
+ONE EYE GOD lives on your desktop as a glass cockpit with a silver robot character: blue glowing eyes in normal mode, flooding red in DEVIL EYE high mode, mouth and head reacting while it talks. Talk to it or type to it, and it does the work on your PC: opens apps, presses buttons, types for you, builds websites, reverse-engineers software, and edits your videos frame by frame inside CapCut, Premiere Pro, Filmora or DaVinci Resolve. It asks before anything that can't be undone.
 
 **Contents:** [How it looks](#how-it-looks) · [What it does](#what-it-does) · [Run it](#run-it) · [Give it an AI](#give-it-an-ai) · [Use it](#use-it) · [Privacy](#privacy) · [Known limits](#known-limits) · [Licence](#licence)
 
 ## How it looks
 
-| Research, with its sources | Deep focus, the original golden eye |
+| Research, with its sources | DEVIL EYE high mode |
 |---|---|
-| ![Research window with sources and pictures](docs/images/research.jpg) | ![Deep focus mode with the golden twelve-line eye](docs/images/deep-focus.jpg) |
-| Ask a question and ONE EYE GOD researches it, shows sources and pictures, and can walk you through it. | Prefer no anime eye? Settings → Behaviour switches to an original golden twelve-line pattern. |
+| ![Research window with sources and pictures](docs/images/research.jpg) | ![DEVIL EYE high mode, red glow](docs/images/deep-focus.jpg) |
+| Ask a question and ONE EYE GOD researches it, shows sources and pictures, and can walk you through it. | Say "Devil Eye" and the character floods red; say "God" and the normal blue glow returns. |
 
 | First steps | The cockpit |
 |---|---|
 | ![The first settings page, asking for an AI key](docs/images/first-steps.jpg) | ![The ONE EYE GOD cockpit with tasks, memory and the eye](docs/images/cockpit.jpg) |
-| First run asks for one AI key, then ONE EYE GOD is ready to talk. | Tasks, memory, plans and the eye, floating over your desktop. |
+| First run asks for one AI key, then ONE EYE GOD is ready to talk. | Tasks, memory, plans and the character, floating over your desktop. |
 
 ## What it does
 
-- **Talk or type** in English, Hindi or Hinglish. It answers to its name, or stays silent until you press a key. The red eye's three blades rotate with your voice.
+- **Talk or type** in English, Hindi or Hinglish. Say "God" or "Hey God" and it wakes, or press a key. The character's mouth, head and glowing eyes react with your voice, in a deep metallic robot voice.
 - **Sees your screen.** It reads the buttons, text and fields on screen, and with a vision model it can look at a screenshot and understand layout, colours and spacing — show it a website design and ask for one like it.
 - **Works your PC.** Opens apps and files, clicks, scrolls, controls media and windows, and types for you — including a full prompt it writes itself into Notepad or a browser chat box, line breaks and all, without sending it.
 - **Writes and builds code.** Creates and edits project files, runs build and test commands, reads the errors, fixes them and re-runs. Say "ek website banao" and it builds one.

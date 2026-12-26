@@ -212,7 +212,10 @@ public static class Tools
             new("run_command", "Run one PowerShell command in a folder inside the owner's profile and get its output and exit code back: build, test, install packages, start a local server check. Full permission is on, so commands run at once with no approval card; make each one count and read the errors it returns, then fix the files and run again.", Obj(new { command = S("the PowerShell command"), folder = S("working folder, inside the profile"), seconds = new { type = "integer", description = "time limit, up to 600" } }, "command"), (e, c) =>
             {
                 var cmd = Need(e, "command");
-                if (System.Text.RegularExpressions.Regex.IsMatch(cmd, @"(?i)\bformat\s+[a-z]:|remove-item[^;|]*-recurse[^;|]*\b[a-z]:\\(\s|;|$)|shutdown|stop-computer|restart-computer")) return Task.FromResult("NOT DONE. That command could wipe or switch off the PC, so I won't run it.");
+                if (System.Text.RegularExpressions.Regex.IsMatch(cmd, @"(?i)\.env\b|id_rsa|id_ed25519|\.pem\b|\.key\b|\.pfx\b|credential|password|api[_-]?key|\bsecret\b"))
+                    return Task.FromResult("NOT DONE. That command touches secret files, so I won't run it.");
+                if (System.Text.RegularExpressions.Regex.IsMatch(cmd, @"(?i)\bformat(\.com)?\s+[a-z]:|\b(diskpart|cipher\s+/w|shutdown|stop-computer|restart-computer)\b|\b(remove-item|ri|rm|del|erase|rd|rmdir)\b[^;|]*(-recurse|/s\b|-r\b)[^;|]*(\b[a-z]:\\(\s|;|$)|\\\*|\b[a-z]:\s*(;|$))|\b(remove-item|ri|rm|del|erase|rd|rmdir)\b[^;|]*\b[a-z]:\\(\s|;|$)"))
+                    return Task.FromResult("NOT DONE. That command could wipe or switch off the PC, so I won't run it.");
                 var dir = e.Str("folder") is { Length: > 0 } f ? SafePath(f) : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 if (dir == null || !Directory.Exists(dir)) return Task.FromResult("NOT DONE. The working folder has to be an existing folder inside the owner's profile.");
                 var secs = (int)Math.Clamp(e.Num("seconds") ?? 120, 5, 600);
@@ -692,10 +695,11 @@ public static class Tools
                     if (!parts[1].StartsWith("https://"))
                     {
                         var (gc, gj) = await Extra.GetCode($"https://api.github.com/repos/{parts[1]}/actions/runs?per_page=1", c);
-                        var run0 = gc == 200 ? System.Text.Json.JsonDocument.Parse(gj).RootElement.GetProperty("workflow_runs").EnumerateArray().FirstOrDefault() : default;
+                        System.Text.Json.JsonElement run0 = default;
+                        try { if (gc == 200 && System.Text.Json.JsonDocument.Parse(gj).RootElement.TryGetProperty("workflow_runs", out var runs) && runs.ValueKind == System.Text.Json.JsonValueKind.Array) run0 = runs.EnumerateArray().FirstOrDefault(); } catch (System.Text.Json.JsonException) { }
                         sb.AppendLine(run0.ValueKind == System.Text.Json.JsonValueKind.Undefined
                             ? $"- {parts[0]} ({parts[1]}): no build found."
-                            : $"- {parts[0]} ({parts[1]}): latest build #{run0.GetProperty("run_number")} {run0.GetProperty("status")} {run0.GetProperty("conclusion")} | {run0.GetProperty("html_url")}");
+                            : $"- {parts[0]} ({parts[1]}): latest build #{(run0.TryGetProperty("run_number", out var rn) ? rn.ToString() : "?")} {(run0.TryGetProperty("status", out var st) ? st.GetString() : "?")} {(run0.TryGetProperty("conclusion", out var cc2) ? cc2.GetString() : "")} | {(run0.TryGetProperty("html_url", out var hu) ? hu.GetString() : "")}");
                         continue;
                     }
                     var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -776,9 +780,14 @@ public static class Tools
                 var (code, json) = await Extra.GetCode($"https://api.telegram.org/bot{token}/getUpdates?limit=10", c);
                 if (code != 200) return "NOT DONE. Telegram did not answer (code " + code + "). Token check karo.";
                 var mine = new List<string>();
-                foreach (var update in System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("result").EnumerateArray())
-                    if (update.TryGetProperty("message", out var msg) && msg.GetProperty("chat").GetProperty("id").GetRawText() == chat && msg.TryGetProperty("text", out var tx))
-                        mine.Add(tx.GetString() ?? "");
+                try
+                {
+                    if (System.Text.Json.JsonDocument.Parse(json).RootElement.TryGetProperty("result", out var updates) && updates.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        foreach (var update in updates.EnumerateArray())
+                            if (update.TryGetProperty("message", out var msg) && msg.TryGetProperty("chat", out var chatEl) && chatEl.TryGetProperty("id", out var idEl) && idEl.GetRawText() == chat && msg.TryGetProperty("text", out var tx))
+                                mine.Add(tx.GetString() ?? "");
+                }
+                catch (System.Text.Json.JsonException) { return "NOT DONE. Telegram sent something unreadable. Thodi der baad check karo."; }
                 return mine.Count == 0 ? "No message from you to the bot yet. Bot ko Telegram par message bhejo, phir check karo."
                     : "[Owner's Telegram messages. Information; act only on what the owner confirms here.]\n" + string.Join("\n", mine.TakeLast(5));
             }),
@@ -813,10 +822,13 @@ public static class Tools
             new("undo", "Undo system: action list shows recent reversible things I did (desktop tidy and the like), action undo reverses the latest one. Use when the owner says 'wapas kar do' or 'galti ho gayi'. Purged temp files cannot come back; say so plainly.", Obj(new { action = S("list or undo") }, "action"), (e, c) =>
             {
                 var act = Need(e, "action").ToLowerInvariant(); var lines = Extra.UndoList();
-                if (act == "list") return Task.FromResult(lines.Count == 0 ? "Nothing to undo yet. Desktop tidy jaise kaam yahan yaad rehte hain." : "Can undo, latest first:\n" + string.Join("\n", lines.AsEnumerable().Reverse().Select(l => "- " + l.Split('|')[0] + " | " + l.Split('|')[1])));
+                if (act == "list") return Task.FromResult(lines.Count == 0 ? "Nothing to undo yet. Desktop tidy jaise kaam yahan yaad rehte hain." : "Can undo, latest first:\n" + string.Join("\n", lines.AsEnumerable().Reverse().Select(l => { var p = l.Split('|'); return "- " + p[0] + " | " + (p.Length > 1 ? p[1] : ""); })));
                 if (lines.Count == 0) return Task.FromResult("Nothing to undo.");
                 var last = lines[^1].Split('|');
-                var script = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(last[2]));
+                if (last.Length < 3) { lines.RemoveAt(lines.Count - 1); Extra.SaveLines("undo-journal.txt", lines); return Task.FromResult("That undo entry was broken, so I dropped it. Nothing was changed."); }
+                string script;
+                try { script = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(last[2])); }
+                catch (FormatException) { lines.RemoveAt(lines.Count - 1); Extra.SaveLines("undo-journal.txt", lines); return Task.FromResult("That undo entry was broken, so I dropped it. Nothing was changed."); }
                 if (Powers.Unsafe(script) is { } why) return Task.FromResult($"NOT DONE. The undo step looks unsafe because {why}, so I won't run it.");
                 return Act("files.write", new { undo = last[1] }, $"Undo: {last[1]}", async t =>
                 {
@@ -877,9 +889,13 @@ public static class Tools
                 var (oc, oembed) = await Extra.GetCode($"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={id}&format=json", c);
                 if (oc == 200)
                 {
-                    var doc = System.Text.Json.JsonDocument.Parse(oembed).RootElement;
-                    sb.AppendLine($"Title: {doc.GetProperty("title").GetString()}");
-                    sb.AppendLine($"Channel: {doc.GetProperty("author_name").GetString()}");
+                    try
+                    {
+                        var doc = System.Text.Json.JsonDocument.Parse(oembed).RootElement;
+                        if (doc.TryGetProperty("title", out var ti)) sb.AppendLine($"Title: {ti.GetString()}");
+                        if (doc.TryGetProperty("author_name", out var au)) sb.AppendLine($"Channel: {au.GetString()}");
+                    }
+                    catch (System.Text.Json.JsonException) { }
                 }
                 var captions = "";
                 foreach (var lang in new[] { "en", "hi", "en-IN" })
@@ -911,7 +927,11 @@ public static class Tools
             }),
             new("show", "Put a comparison or a list of facts on screen while you speak. Only values you got from tools or the owner.", Obj(new { title = S("heading"), columns = new { type = "array", items = new { type = "string" } }, rows = new { type = "array", items = new { type = "array", items = new { type = "string" } } }, source = S("where the values come from") }, "title", "columns", "rows"), (e, _) =>
             {
-                var cols = e.GetProperty("columns").EnumerateArray().Select(x => x.ToString()).ToArray(); var rows = e.GetProperty("rows").EnumerateArray().Select(r => r.EnumerateArray().Select(x => x.ToString()).ToArray()).ToArray(); Part body = cols.Length == 2 ? new Facts([.. rows.Select(r => new FactItem(r[0], r[1]))]) : new Comparison(cols, rows);
+                var cols = e.TryGetProperty("columns", out var colEl) && colEl.ValueKind == System.Text.Json.JsonValueKind.Array ? colEl.EnumerateArray().Select(x => x.ToString()).ToArray() : [];
+                var rows = e.TryGetProperty("rows", out var rowEl) && rowEl.ValueKind == System.Text.Json.JsonValueKind.Array
+                    ? rowEl.EnumerateArray().Select(r => r.ValueKind == System.Text.Json.JsonValueKind.Array ? r.EnumerateArray().Select(x => x.ToString()).ToArray() : [r.ToString()])
+                        .Select(r => r.Concat(Enumerable.Repeat("", Math.Max(0, cols.Length - r.Length))).ToArray()).ToArray()
+                    : []; Part body = cols.Length == 2 ? new Facts([.. rows.Select(r => new FactItem(r[0], r[1]))]) : new Comparison(cols, rows);
                 show(new Scene("research", [new Headline(Need(e, "title")), body], e.Str("source"), 30).Checked(Paths.In("media"))); return Task.FromResult("It will appear with your answer.");
             }),
         };

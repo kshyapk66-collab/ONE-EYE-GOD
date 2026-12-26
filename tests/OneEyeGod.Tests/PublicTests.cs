@@ -88,7 +88,7 @@ public sealed class PublicTests : IDisposable
     {
         Assert.Equal("DEVIL EYE mode.", (await k.Assistant.Ask("devil eye mode on", "text", false)).Text); Assert.True(k.Assistant.Mangekyo);
         Assert.Equal("GOD EYE.", (await k.Assistant.Ask("devil eye mode off", "text", false)).Text); Assert.False(k.Assistant.Mangekyo);
-        Assert.Equal("GOD EYE mode.", (await k.Assistant.Ask("god eye mode on", "text", false)).Text); Assert.True(k.Assistant.Mangekyo);
+        Assert.Equal("GOD EYE.", (await k.Assistant.Ask("god eye mode on", "text", false)).Text); Assert.False(k.Assistant.Mangekyo);
     }
 
     // ---- downloads

@@ -21,7 +21,7 @@ function Sign-OneEyeGod([string]$file) {
     $signArgs = @('sign', '/fd', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256', '/d', 'ONE EYE GOD')
     if ($env:ONE_EYE_GOD_SIGN_PFX) { $signArgs += @('/f', $env:ONE_EYE_GOD_SIGN_PFX); if ($env:ONE_EYE_GOD_SIGN_PASSWORD) { $signArgs += @('/p', $env:ONE_EYE_GOD_SIGN_PASSWORD) } }
     else { $signArgs += @('/sha1', $env:ONE_EYE_GOD_SIGN_THUMBPRINT) }
-    & $script:SignTool @args $file; if ($LASTEXITCODE) { throw "Signing failed for $file" }
+    & $script:SignTool @signArgs $file; if ($LASTEXITCODE) { throw "Signing failed for $file" }
     & $script:SignTool verify /pa $file | Out-Null; if ($LASTEXITCODE) { throw "Signature verify failed for $file" }
     Write-Host "Signed: $file"
 }
